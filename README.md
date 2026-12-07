@@ -13,21 +13,18 @@ Telegram kanallari va guruhlari a'zolarini Gemini AI yordamida gender bo'yicha t
 - `database/`: SQLite ma'lumotlar bazasi fayli saqlanadigan joy.
 - `outputs/`: Generatsiya qilingan grafiklar (diagrammalar) saqlanadigan joy.
 - `.env`: API kalitlar (maxfiy).
-- `requirements.txt`: Kutubxonalar ro'yxati.
+- `pyproject.toml` / `uv.lock`: Kutubxonalar ro'yxati va qulflangan versiyalar.
 
 ## O'rnatish
 
 > Python 3.13 kerak. `pyrogram` 2.0.106 (oxirgi reliz) Python 3.14 da import bo'lmaydi (`RuntimeError: There is no current event loop`).
 
-1. Virtual environment yarating va faollashtiring:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
+1. [uv](https://docs.astral.sh/uv/) o'rnating (Python 3.14 kerak).
 
-2. Kutubxonalarni o'rnating:
+2. Kutubxonalarni o'rnating va muhitni faollashtiring:
    ```bash
-   pip install -r requirements.txt
+   UV_PROJECT_ENVIRONMENT=venv uv sync --frozen
+   source venv/bin/activate
    ```
 
 3. `.env.example` faylini `.env` deb o'zgartiring va API kalitlarni yozing.
