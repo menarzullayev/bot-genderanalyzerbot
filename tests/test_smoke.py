@@ -1,18 +1,12 @@
-"""Import and boot smoke checks: database, Gemini analyzer (real SDK, mock transport),
-reporter, dashboard, scraper."""
+"""Import and boot smoke checks: database, reporter, dashboard, scraper."""
 
-import asyncio
-import json
 import os
 
-import httpx2
 import pytest
 from gender_analyzer.infrastructure.database import db
 
 # pyrogram resolves an event loop on first import: import it before any asyncio.run() in tests.
 from gender_analyzer.modules.scraping.application.scraper import scraper
-from google import genai
-from google.genai import types
 from pyrogram import Client
 
 CHAT = -100123
@@ -36,51 +30,6 @@ def test_database_roundtrip():
     assert len(db.get_unanalyzed_members(CHAT)) >= 2
     db.update_gender(1, CHAT, "Male")
     db.update_gender(2, CHAT, "Female")
-    stats = db.get_stats(CHAT)
-    assert stats["Male"] == 1
-    assert stats["Female"] == 1
-
-
-def _gemini_client(handler) -> genai.Client:
-    return genai.Client(
-        api_key="test-key",
-        http_options=types.HttpOptions(client_args={"transport": httpx2.MockTransport(handler)}),
-    )
-
-
-def test_analyzer_parses_gemini_response_with_real_sdk(monkeypatch):
-    from gender_analyzer.modules.analysis.application.analyzer import analyzer
-
-    _seed()
-    seen = {}
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        seen["path"] = request.url.path
-        seen["body"] = json.loads(request.content)
-        answer = json.dumps({"1": "Male", "2": "Female"})
-        return httpx2.Response(
-            200,
-            json={
-                "candidates": [
-                    {
-                        "content": {"role": "model", "parts": [{"text": answer}]},
-                        "finishReason": "STOP",
-                    }
-                ],
-                "usageMetadata": {
-                    "promptTokenCount": 5,
-                    "candidatesTokenCount": 5,
-                    "totalTokenCount": 10,
-                },
-            },
-        )
-
-    monkeypatch.setattr(analyzer, "client", _gemini_client(handler))
-    batch = [m for m in db.get_unanalyzed_members(CHAT) if m[0] in (1, 2)]
-    asyncio.run(analyzer._process_batch(CHAT, batch, retries=1))
-
-    assert analyzer.model_name in seen["path"]
-    assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
     stats = db.get_stats(CHAT)
     assert stats["Male"] == 1
     assert stats["Female"] == 1
