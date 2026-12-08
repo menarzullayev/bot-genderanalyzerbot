@@ -123,3 +123,6 @@ DEP002 = [
 module = ["tests.*"]
 disallow_untyped_defs = false
 disallow_untyped_calls = false
+
+[tool.tg-standard]
+logging = "gender_analyzer.infrastructure.observability.logging:configure_logging"
