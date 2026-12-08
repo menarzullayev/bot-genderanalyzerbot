@@ -1,4 +1,5 @@
 import os
+from collections.abc import Mapping
 
 from flask import Flask, Response, jsonify, render_template, request
 
@@ -8,6 +9,11 @@ from gender_analyzer.infrastructure.observability.logging import configure_loggi
 from gender_analyzer.infrastructure.observability.probes import register_probes
 
 app = Flask(__name__)
+
+
+def debug_from_env(env: Mapping[str, str]) -> bool:
+    """Werkzeug debugger allows code execution in the browser: off unless explicitly enabled."""
+    return env.get("GENDER_DASHBOARD_DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _db_ok() -> bool:
@@ -58,6 +64,15 @@ def get_members(chat_id: str) -> Response:
     )
 
 
-if __name__ == "__main__":
+def run_dashboard(env: Mapping[str, str]) -> None:
+    """Serve on 127.0.0.1; the port and the debugger come from the environment."""
+    app.run(
+        host="127.0.0.1",
+        port=int(env.get("GENDER_DASHBOARD_PORT", "5000")),
+        debug=debug_from_env(env),
+    )
+
+
+if __name__ == "__main__":  # pragma: no cover - entry guard; run_dashboard is tested directly
     configure_logging()
-    app.run(host="127.0.0.1", port=int(os.environ.get("GENDER_DASHBOARD_PORT", "5000")), debug=True)  # noqa: S201 - local dashboard; debug mode kept, see PR body
+    run_dashboard(os.environ)
