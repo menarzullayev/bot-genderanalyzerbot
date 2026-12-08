@@ -1,5 +1,7 @@
 import asyncio
+import sys
 
+from gender_analyzer.infrastructure.observability.cli import run_cli
 from gender_analyzer.modules.analysis.application.analyzer import analyzer
 from gender_analyzer.modules.reporting.application.reporter import reporter
 from gender_analyzer.modules.scraping.application.scraper import scraper
@@ -38,10 +40,15 @@ async def main() -> None:
         print("\nIsh yakunlandi!")
 
 
-if __name__ == "__main__":
+def _cli(argv: list[str]) -> int:
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nTo'xtatildi.")
     except Exception as e:
         print(f"\nKutilmagan xatolik: {e}")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover - entry guard; run_cli is tested through _cli
+    sys.exit(run_cli(_cli, sys.argv[1:]))
