@@ -2,6 +2,7 @@ import asyncio
 import sys
 
 from gender_analyzer.infrastructure.observability.cli import run_cli
+from gender_analyzer.infrastructure.observability.logging import configure_logging
 from gender_analyzer.modules.analysis.application.analyzer import analyzer
 from gender_analyzer.modules.reporting.application.reporter import reporter
 from gender_analyzer.modules.scraping.application.scraper import scraper
@@ -41,6 +42,7 @@ async def main() -> None:
 
 
 def _cli(argv: list[str]) -> int:
+    configure_logging()
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
