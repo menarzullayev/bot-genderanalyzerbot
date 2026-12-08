@@ -3,7 +3,7 @@ import sys
 
 
 # Dashboardni ishga tushirish uchun yordamchi skript
-def run_dashboard():
+def run_dashboard() -> None:
     print("=== Gender Analyzer Dashboard ishga tushirilmoqda ===")
     print("Manzil: http://127.0.0.1:5000")
 

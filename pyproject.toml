@@ -70,14 +70,3 @@ pythonpath = [".", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
-# Temporary (0007.6): the modules predate typing. Remove these relaxations module by module (next PR).
-[[tool.mypy.overrides]]
-module = ["gender_analyzer.*"]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
-disallow_any_generics = false
-warn_return_any = false
-# Optional Telegram values (Chat | None) are used without narrowing: real None risk, typed in PR3.
-disable_error_code = ["union-attr", "arg-type", "attr-defined", "index"]
-

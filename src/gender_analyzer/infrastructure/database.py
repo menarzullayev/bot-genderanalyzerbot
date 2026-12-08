@@ -1,6 +1,7 @@
 import os
 import sqlite3
 from datetime import datetime
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -10,7 +11,7 @@ DB_PATH = os.getenv("DB_PATH", "database/members_data.db")
 
 
 class Database:
-    def __init__(self):
+    def __init__(self) -> None:
         # Papka mavjudligini tekshirish
         db_dir = os.path.dirname(DB_PATH)
         if not os.path.exists(db_dir):
@@ -20,7 +21,7 @@ class Database:
         self.cursor = self.conn.cursor()
         self.create_tables()
 
-    def create_tables(self):
+    def create_tables(self) -> None:
         """A'zolar jadvalini yaratish"""
         self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS members (
@@ -37,7 +38,15 @@ class Database:
         """)
         self.conn.commit()
 
-    def add_or_update_member(self, user_id, chat_id, first_name, last_name, username, is_deleted=0):
+    def add_or_update_member(
+        self,
+        user_id: int,
+        chat_id: int,
+        first_name: str | None,
+        last_name: str | None,
+        username: str | None,
+        is_deleted: int | bool = 0,
+    ) -> None:
         """A'zoni bazaga qo'shish yoki ma'lumotlarini yangilash"""
         self.cursor.execute(
             """
@@ -53,7 +62,7 @@ class Database:
         )
         self.conn.commit()
 
-    def update_gender(self, user_id, chat_id, gender):
+    def update_gender(self, user_id: int, chat_id: int, gender: str) -> None:
         """AI tahlilidan keyin jinsini yangilash"""
         self.cursor.execute(
             """
@@ -65,7 +74,7 @@ class Database:
         )
         self.conn.commit()
 
-    def get_unanalyzed_members(self, chat_id):
+    def get_unanalyzed_members(self, chat_id: int) -> list[Any]:
         """Hali tahlil qilinmagan a'zolarni olish"""
         self.cursor.execute(
             """
@@ -77,7 +86,7 @@ class Database:
         )
         return self.cursor.fetchall()
 
-    def get_stats(self, chat_id):
+    def get_stats(self, chat_id: int) -> dict[str, int]:
         """Statistikani olish (Erkak, Ayol, Unknown, Deleted)"""
         # O'chirilganlarni alohida sanash
         self.cursor.execute(
@@ -102,7 +111,7 @@ class Database:
 
         return stats
 
-    def get_all_chats(self):
+    def get_all_chats(self) -> list[dict[str, Any]]:
         """Bazadagi barcha chatlar ro'yxatini olish"""
         self.cursor.execute("SELECT DISTINCT chat_id FROM members")
         chat_ids = [row[0] for row in self.cursor.fetchall()]
@@ -114,10 +123,12 @@ class Database:
             chats.append({"id": cid, "name": f"Chat {cid}"})
         return chats
 
-    def get_members_paginated(self, chat_id, search="", gender="All", offset=0, limit=50):
+    def get_members_paginated(
+        self, chat_id: int, search: str = "", gender: str = "All", offset: int = 0, limit: int = 50
+    ) -> list[dict[str, Any]]:
         """A'zolarni filtr va pagination bilan olish"""
         query = "SELECT * FROM members WHERE chat_id = ?"
-        params = [chat_id]
+        params: list[Any] = [chat_id]
 
         if search:
             query += " AND (first_name LIKE ? OR last_name LIKE ? OR username LIKE ?)"
@@ -141,10 +152,10 @@ class Database:
         columns = [column[0] for column in self.cursor.description]
         return [dict(zip(columns, row, strict=False)) for row in self.cursor.fetchall()]
 
-    def get_total_count(self, chat_id, search="", gender="All"):
+    def get_total_count(self, chat_id: int, search: str = "", gender: str = "All") -> int:
         """Filtrga mos jami a'zolar soni"""
         query = "SELECT COUNT(*) FROM members WHERE chat_id = ?"
-        params = [chat_id]
+        params: list[Any] = [chat_id]
 
         if search:
             query += " AND (first_name LIKE ? OR last_name LIKE ? OR username LIKE ?)"
@@ -159,9 +170,9 @@ class Database:
                 params.append(gender)
 
         self.cursor.execute(query, params)
-        return self.cursor.fetchone()[0]
+        return int(self.cursor.fetchone()[0])
 
-    def close(self):
+    def close(self) -> None:
         self.conn.close()
 
 
