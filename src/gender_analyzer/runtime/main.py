@@ -1,8 +1,8 @@
 import asyncio
 
-from modules.analyzer import analyzer
-from modules.reporter import reporter
-from modules.scraper import scraper
+from gender_analyzer.modules.analysis.application.analyzer import analyzer
+from gender_analyzer.modules.reporting.application.reporter import reporter
+from gender_analyzer.modules.scraping.application.scraper import scraper
 
 
 async def main():

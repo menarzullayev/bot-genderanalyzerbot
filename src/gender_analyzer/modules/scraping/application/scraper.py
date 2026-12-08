@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from pyrogram import Client
 from pyrogram.errors import FloodWait
 
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 load_dotenv()
 

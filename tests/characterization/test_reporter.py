@@ -3,10 +3,9 @@
 import os
 
 import pytest
-
-from modules import database as database_module
-from modules import reporter as reporter_module
-from modules.database import Database
+from gender_analyzer.infrastructure import database as database_module
+from gender_analyzer.infrastructure.database import Database
+from gender_analyzer.modules.reporting.application import reporter as reporter_module
 
 CHAT = -100123
 

@@ -5,7 +5,7 @@ import os
 from dotenv import load_dotenv
 from google import genai
 
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 load_dotenv()
 

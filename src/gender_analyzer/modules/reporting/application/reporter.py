@@ -2,7 +2,7 @@ import os
 
 import matplotlib.pyplot as plt
 
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 
 class Reporter:

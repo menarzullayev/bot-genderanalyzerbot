@@ -4,16 +4,19 @@ Telegram kanallari va guruhlari a'zolarini Gemini AI yordamida gender bo'yicha t
 
 ## Loyiha Strukturasi
 
-- `main.py`: Botni ishga tushirish uchun asosiy fayl.
-- `modules/`:
-    - `scraper.py`: A'zolar ro'yxatini yig'ish (Pyrogram).
-    - `analyzer.py`: Gemini/Claude API orqali ismlarni tahlil qilish.
-    - `database.py`: SQLite bilan ishlash (a'zolar ma'lumotlarini saqlash).
-    - `reporter.py`: Statistika va grafiklar (Matplotlib) tayyorlash.
+Kod `src/gender_analyzer/` ichida, L3 qatlamlarida (0007.3):
+
+- `runtime/main.py`: tahlilni ishga tushirish (`python -m gender_analyzer.runtime.main`).
+- `runtime/dashboard.py`: dashboardni ishga tushirish (`python -m gender_analyzer.runtime.dashboard`).
+- `modules/scraping/application/scraper.py`: a'zolar ro'yxatini yig'ish (Pyrogram).
+- `modules/analysis/application/analyzer.py`: Gemini API orqali ismlarni tahlil qilish.
+- `modules/reporting/application/reporter.py`: statistika va grafiklar (Matplotlib).
+- `infrastructure/database.py`: SQLite bilan ishlash (a'zolar ma'lumotlarini saqlash).
+- `presentation/dashboard/`: Flask dashboard (`app.py`, `templates/`, `static/`).
 - `database/`: SQLite ma'lumotlar bazasi fayli saqlanadigan joy.
-- `outputs/`: Generatsiya qilingan grafiklar (diagrammalar) saqlanadigan joy.
+- `outputs/`: generatsiya qilingan grafiklar (diagrammalar) saqlanadigan joy.
 - `.env`: API kalitlar (maxfiy).
-- `pyproject.toml` / `uv.lock`: Kutubxonalar ro'yxati va qulflangan versiyalar.
+- `pyproject.toml` / `uv.lock`: kutubxonalar ro'yxati va qulflangan versiyalar.
 
 ## O'rnatish
 

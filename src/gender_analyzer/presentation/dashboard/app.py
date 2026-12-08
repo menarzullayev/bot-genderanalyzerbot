@@ -1,11 +1,6 @@
-import os
-import sys
-
 from flask import Flask, jsonify, render_template, request
 
-# Asosiy loyiha yo'lini qo'shish (modules ni topish uchun)
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 app = Flask(__name__)
 

@@ -5,9 +5,8 @@ Every test uses its own temporary SQLite file.
 """
 
 import pytest
-
-from modules import database as database_module
-from modules.database import Database
+from gender_analyzer.infrastructure import database as database_module
+from gender_analyzer.infrastructure.database import Database
 
 CHAT = -100123
 
@@ -74,7 +73,7 @@ def test_all_chats_lists_each_chat_once(db):
 
 @pytest.fixture
 def client(db, monkeypatch):
-    from dashboard import app as dashboard
+    from gender_analyzer.presentation.dashboard import app as dashboard
 
     monkeypatch.setattr(dashboard, "db", db)
     dashboard.app.testing = True

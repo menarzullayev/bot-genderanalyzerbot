@@ -8,7 +8,7 @@ def run_dashboard():
     print("Manzil: http://127.0.0.1:5000")
 
     # Dashboard papkasiga o'tib app.py ni ishga tushiramiz
-    os.system(f"{sys.executable} dashboard/app.py")  # noqa: S605 - fixed command built from sys.executable
+    os.system(f"{sys.executable} -m gender_analyzer.presentation.dashboard.app")  # noqa: S605 - fixed command built from sys.executable
 
 
 if __name__ == "__main__":
