@@ -18,7 +18,7 @@ def debug_from_env(env: Mapping[str, str]) -> bool:
 
 def _db_ok() -> bool:
     try:
-        db.conn.execute("SELECT 1").fetchone()
+        db.ping()
     except Exception:
         return False
     return True

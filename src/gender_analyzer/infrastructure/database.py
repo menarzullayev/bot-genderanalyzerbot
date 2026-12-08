@@ -1,13 +1,68 @@
+"""Member database (0008.45): SQLAlchemy 2 async on SQLite, PostgreSQL or MySQL.
+
+The public API is synchronous, as before: the callers (analysis, reporting, scraping and the Flask
+dashboard, which is synchronous) keep their calls. Each Database owns one event loop on a
+background thread; every statement runs there, so the async engine is never used from two loops.
+"""
+
+import asyncio
 import os
-import sqlite3
+import threading
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeVar
 
-from dotenv import load_dotenv
+from sqlalchemy import Table, delete, distinct, func, select, text, update
+from sqlalchemy.dialects import mysql, postgresql, sqlite
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-load_dotenv()
+from gender_analyzer.infrastructure.schema import DB_PATH, database_url, members, metadata
 
-DB_PATH = os.getenv("DB_PATH", "database/members_data.db")
+T = TypeVar("T")
+
+_MEMBER_KEYS = ("user_id", "chat_id")
+_UPDATE_ON_CONFLICT = ("first_name", "last_name", "username", "is_deleted")
+
+
+def _upsert(
+    dialect: str,
+    table: Table,
+    values: dict[str, Any],
+    keys: tuple[str, ...],
+    update_cols: tuple[str, ...],
+) -> Any:
+    """INSERT ... ON CONFLICT DO UPDATE on the dialect's own syntax (ON DUPLICATE KEY on MySQL)."""
+    if dialect in ("mysql", "mariadb"):
+        stmt = mysql.insert(table).values(values)
+        return stmt.on_duplicate_key_update({c: stmt.inserted[c] for c in update_cols})
+    if dialect == "sqlite":
+        lite = sqlite.insert(table).values(values)
+        return lite.on_conflict_do_update(
+            index_elements=list(keys), set_={c: lite.excluded[c] for c in update_cols}
+        )
+    if dialect == "postgresql":
+        pg = postgresql.insert(table).values(values)
+        return pg.on_conflict_do_update(
+            index_elements=list(keys), set_={c: pg.excluded[c] for c in update_cols}
+        )
+    raise RuntimeError(f"unsupported database dialect: {dialect}")
+
+
+class _LoopThread:
+    """One event loop on a daemon thread; blocking calls wait for their result."""
+
+    def __init__(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self.loop.run_forever, name="db-loop", daemon=True)
+        self.thread.start()
+
+    def call(self, coro: Coroutine[Any, Any, T]) -> T:
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result()
+
+    def stop(self) -> None:
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join()
+        self.loop.close()
 
 
 class Database:
@@ -17,27 +72,36 @@ class Database:
         if not os.path.exists(db_dir):
             os.makedirs(db_dir)
 
-        self.conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-        self.cursor = self.conn.cursor()
+        self._loop = _LoopThread()
+        self._engine: AsyncEngine = create_async_engine(database_url(DB_PATH))
         self.create_tables()
 
-    def create_tables(self) -> None:
-        """A'zolar jadvalini yaratish"""
-        self.cursor.execute("""
-            CREATE TABLE IF NOT EXISTS members (
-                user_id INTEGER,
-                chat_id INTEGER,
-                first_name TEXT,
-                last_name TEXT,
-                username TEXT,
-                gender TEXT DEFAULT 'Unknown',
-                is_deleted INTEGER DEFAULT 0,
-                analyzed_at TIMESTAMP,
-                PRIMARY KEY (user_id, chat_id)
-            )
-        """)
-        self.conn.commit()
+    # ---------- plumbing ----------
+    def _call(self, coro: Coroutine[Any, Any, T]) -> T:
+        return self._loop.call(coro)
 
+    async def _write(self, build: Callable[[str], Any]) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(build(conn.dialect.name))
+
+    async def _rows(self, stmt: Any) -> list[tuple[Any, ...]]:
+        async with self._engine.connect() as conn:
+            return [tuple(r) for r in (await conn.execute(stmt)).all()]
+
+    async def _scalar(self, stmt: Any) -> Any:
+        rows = await self._rows(stmt)
+        return rows[0][0] if rows else None
+
+    # ---------- schema ----------
+    async def _create(self) -> None:
+        async with self._engine.begin() as conn:
+            await conn.run_sync(metadata.create_all)
+
+    def create_tables(self) -> None:
+        """A'zolar jadvalini yaratish (create-if-missing; mavjud ma'lumot saqlanadi)."""
+        self._call(self._create())
+
+    # ---------- writes ----------
     def add_or_update_member(
         self,
         user_id: int,
@@ -48,132 +112,139 @@ class Database:
         is_deleted: int | bool = 0,
     ) -> None:
         """A'zoni bazaga qo'shish yoki ma'lumotlarini yangilash"""
-        self.cursor.execute(
-            """
-            INSERT INTO members (user_id, chat_id, first_name, last_name, username, is_deleted)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, chat_id) DO UPDATE SET
-                first_name=excluded.first_name,
-                last_name=excluded.last_name,
-                username=excluded.username,
-                is_deleted=excluded.is_deleted
-        """,
-            (user_id, chat_id, first_name, last_name, username, 1 if is_deleted else 0),
+        values = {
+            "user_id": user_id,
+            "chat_id": chat_id,
+            "first_name": first_name,
+            "last_name": last_name,
+            "username": username,
+            "is_deleted": 1 if is_deleted else 0,
+        }
+        self._call(
+            self._write(lambda d: _upsert(d, members, values, _MEMBER_KEYS, _UPDATE_ON_CONFLICT))
         )
-        self.conn.commit()
 
     def update_gender(self, user_id: int, chat_id: int, gender: str) -> None:
         """AI tahlilidan keyin jinsini yangilash"""
-        self.cursor.execute(
-            """
-            UPDATE members
-            SET gender = ?, analyzed_at = ?
-            WHERE user_id = ? AND chat_id = ?
-        """,
-            (gender, datetime.now(), user_id, chat_id),  # noqa: DTZ005 - stored as local time today; a timezone change is a behaviour change
+        # Same text the sqlite3 default adapter wrote: datetime.isoformat(" ").
+        analyzed = datetime.now().isoformat(" ")  # noqa: DTZ005  # local time, as stored before
+        stmt = (
+            update(members)
+            .where(members.c.user_id == user_id, members.c.chat_id == chat_id)
+            .values(gender=gender, analyzed_at=analyzed)
         )
-        self.conn.commit()
+        self._call(self._write(lambda _d: stmt))
 
+    def delete_all_members(self) -> None:
+        """Test helper: empties the table of the configured database."""
+        self._call(self._write(lambda _d: delete(members)))
+
+    # ---------- reads ----------
     def get_unanalyzed_members(self, chat_id: int) -> list[Any]:
         """Hali tahlil qilinmagan a'zolarni olish"""
-        self.cursor.execute(
-            """
-            SELECT user_id, first_name, last_name, username
-            FROM members
-            WHERE chat_id = ? AND gender = 'Unknown' AND is_deleted = 0
-        """,
-            (chat_id,),
+        rows = self._call(
+            self._rows(
+                select(
+                    members.c.user_id,
+                    members.c.first_name,
+                    members.c.last_name,
+                    members.c.username,
+                ).where(
+                    members.c.chat_id == chat_id,
+                    members.c.gender == "Unknown",
+                    members.c.is_deleted == 0,
+                )
+            )
         )
-        return self.cursor.fetchall()
+        return rows
+
+    def get_gender(self, user_id: int, chat_id: int) -> str | None:
+        """Bitta a'zoning jinsi (test va diagnostika uchun)."""
+        gender = self._call(
+            self._scalar(
+                select(members.c.gender).where(
+                    members.c.user_id == user_id, members.c.chat_id == chat_id
+                )
+            )
+        )
+        return str(gender) if gender is not None else None
 
     def get_stats(self, chat_id: int) -> dict[str, int]:
         """Statistikani olish (Erkak, Ayol, Unknown, Deleted)"""
-        # O'chirilganlarni alohida sanash
-        self.cursor.execute(
-            "SELECT COUNT(*) FROM members WHERE chat_id = ? AND is_deleted = 1", (chat_id,)
+        deleted_count = self._call(
+            self._scalar(
+                select(func.count())
+                .select_from(members)
+                .where(members.c.chat_id == chat_id, members.c.is_deleted == 1)
+            )
         )
-        deleted_count = self.cursor.fetchone()[0]
-
-        # Jinslar bo'yicha (faqat o'chirilmaganlarni sanaymiz)
-        self.cursor.execute(
-            """
-            SELECT gender, COUNT(*)
-            FROM members
-            WHERE chat_id = ? AND is_deleted = 0
-            GROUP BY gender
-        """,
-            (chat_id,),
+        by_gender = self._call(
+            self._rows(
+                select(members.c.gender, func.count())
+                .where(members.c.chat_id == chat_id, members.c.is_deleted == 0)
+                .group_by(members.c.gender)
+            )
         )
-        stats = dict(self.cursor.fetchall())
-
-        if deleted_count > 0:
-            stats["Deleted"] = deleted_count
-
+        stats = {g: int(n) for g, n in by_gender}
+        if deleted_count and deleted_count > 0:
+            stats["Deleted"] = int(deleted_count)
         return stats
 
     def get_all_chats(self) -> list[dict[str, Any]]:
         """Bazadagi barcha chatlar ro'yxatini olish"""
-        self.cursor.execute("SELECT DISTINCT chat_id FROM members")
-        chat_ids = [row[0] for row in self.cursor.fetchall()]
-
+        chat_ids = self._call(self._rows(select(distinct(members.c.chat_id))))
         # Chat nomlarini olishga harakat qilamiz (agar bor bo'lsa)
-        chats = []
-        for cid in chat_ids:
-            # Oxirgi ma'lumotdan chat nomi sifatida foydalanamiz (ixtiyoriy)
-            chats.append({"id": cid, "name": f"Chat {cid}"})
-        return chats
+        return [{"id": row[0], "name": f"Chat {row[0]}"} for row in chat_ids]
+
+    def _filtered(self, chat_id: int, search: str, gender: str) -> Any:
+        conditions = [members.c.chat_id == chat_id]
+        if search:
+            # Case-insensitive on every engine (SQLite LIKE is ASCII-only case-insensitive).
+            pattern = f"%{search.lower()}%"
+            conditions.append(
+                func.lower(members.c.first_name).like(pattern)
+                | func.lower(members.c.last_name).like(pattern)
+                | func.lower(members.c.username).like(pattern)
+            )
+        if gender != "All":
+            if gender == "Deleted":
+                conditions.append(members.c.is_deleted == 1)
+            else:
+                conditions.append(members.c.gender == gender)
+                conditions.append(members.c.is_deleted == 0)
+        return conditions
 
     def get_members_paginated(
         self, chat_id: int, search: str = "", gender: str = "All", offset: int = 0, limit: int = 50
     ) -> list[dict[str, Any]]:
         """A'zolarni filtr va pagination bilan olish"""
-        query = "SELECT * FROM members WHERE chat_id = ?"
-        params: list[Any] = [chat_id]
-
-        if search:
-            query += " AND (first_name LIKE ? OR last_name LIKE ? OR username LIKE ?)"
-            s = f"%{search}%"
-            params.extend([s, s, s])
-
-        if gender != "All":
-            if gender == "Deleted":
-                query += " AND is_deleted = 1"
-            else:
-                query += " AND gender = ? AND is_deleted = 0"
-                params.append(gender)
-        else:
-            # Agar Deleted ni alohida filtr qilmasak, hammasini chiqaramiz
-            pass
-
-        query += " ORDER BY analyzed_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-
-        self.cursor.execute(query, params)
-        columns = [column[0] for column in self.cursor.description]
-        return [dict(zip(columns, row, strict=False)) for row in self.cursor.fetchall()]
+        stmt = (
+            select(members)
+            .where(*self._filtered(chat_id, search, gender))
+            # Unanalyzed (NULL) last, as SQLite and MySQL sort them; portable across engines.
+            .order_by(members.c.analyzed_at.is_(None), members.c.analyzed_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        columns = [c.name for c in members.c]
+        return [dict(zip(columns, row, strict=False)) for row in self._call(self._rows(stmt))]
 
     def get_total_count(self, chat_id: int, search: str = "", gender: str = "All") -> int:
         """Filtrga mos jami a'zolar soni"""
-        query = "SELECT COUNT(*) FROM members WHERE chat_id = ?"
-        params: list[Any] = [chat_id]
+        stmt = (
+            select(func.count())
+            .select_from(members)
+            .where(*self._filtered(chat_id, search, gender))
+        )
+        return int(self._call(self._scalar(stmt)))
 
-        if search:
-            query += " AND (first_name LIKE ? OR last_name LIKE ? OR username LIKE ?)"
-            s = f"%{search}%"
-            params.extend([s, s, s])
-
-        if gender != "All":
-            if gender == "Deleted":
-                query += " AND is_deleted = 1"
-            else:
-                query += " AND gender = ? AND is_deleted = 0"
-                params.append(gender)
-
-        self.cursor.execute(query, params)
-        return int(self.cursor.fetchone()[0])
+    def ping(self) -> None:
+        """Raises if the database does not answer (used by /health and /ready)."""
+        self._call(self._rows(text("SELECT 1")))
 
     def close(self) -> None:
-        self.conn.close()
+        self._call(self._engine.dispose())
+        self._loop.stop()
 
 
 # Singleton ob'ekt yaratish

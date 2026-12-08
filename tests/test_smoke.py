@@ -14,8 +14,7 @@ CHAT = -100123
 
 @pytest.fixture(autouse=True)
 def _clean_members():
-    db.cursor.execute("DELETE FROM members")
-    db.conn.commit()
+    db.delete_all_members()
     return
 
 
