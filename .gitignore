@@ -40,3 +40,7 @@ tezmafia/data/
 tezmafia/.pytest_cache/
 tezmafia/.tgcloud/
 tezmafia/docs/qa/last-run.json
+dist/
+.ruff_cache/
+.coverage
+coverage.xml

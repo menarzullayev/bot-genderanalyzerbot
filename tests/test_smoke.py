@@ -1,4 +1,5 @@
-"""Import/boot smoke checks: database, Gemini analyzer (real SDK over a mock transport), reporter, dashboard, scraper."""
+"""Import and boot smoke checks: database, Gemini analyzer (real SDK, mock transport),
+reporter, dashboard, scraper."""
 
 import asyncio
 import json
@@ -8,12 +9,12 @@ import httpx2
 import pytest
 from google import genai
 from google.genai import types
+from pyrogram import Client
 
 from modules.database import db
 
-# pyrogram resolves an event loop when it is first imported, so import it before any test runs asyncio.run().
-from modules.scraper import scraper  # noqa: E402
-from pyrogram import Client  # noqa: E402
+# pyrogram resolves an event loop on first import: import it before any asyncio.run() in tests.
+from modules.scraper import scraper
 
 CHAT = -100123
 
@@ -22,7 +23,7 @@ CHAT = -100123
 def _clean_members():
     db.cursor.execute("DELETE FROM members")
     db.conn.commit()
-    yield
+    return
 
 
 def _seed():
@@ -61,8 +62,17 @@ def test_analyzer_parses_gemini_response_with_real_sdk(monkeypatch):
         return httpx2.Response(
             200,
             json={
-                "candidates": [{"content": {"role": "model", "parts": [{"text": answer}]}, "finishReason": "STOP"}],
-                "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 5, "totalTokenCount": 10},
+                "candidates": [
+                    {
+                        "content": {"role": "model", "parts": [{"text": answer}]},
+                        "finishReason": "STOP",
+                    }
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 5,
+                    "candidatesTokenCount": 5,
+                    "totalTokenCount": 10,
+                },
             },
         )
 
