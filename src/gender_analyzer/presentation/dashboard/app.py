@@ -64,10 +64,15 @@ def get_members(chat_id: str) -> Response:
     )
 
 
-if __name__ == "__main__":
-    configure_logging()
+def run_dashboard(env: Mapping[str, str]) -> None:
+    """Serve on 127.0.0.1; the port and the debugger come from the environment."""
     app.run(
         host="127.0.0.1",
-        port=int(os.environ.get("GENDER_DASHBOARD_PORT", "5000")),
-        debug=debug_from_env(os.environ),
+        port=int(env.get("GENDER_DASHBOARD_PORT", "5000")),
+        debug=debug_from_env(env),
     )
+
+
+if __name__ == "__main__":  # pragma: no cover - entry guard; run_dashboard is tested directly
+    configure_logging()
+    run_dashboard(os.environ)
