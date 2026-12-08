@@ -1,8 +1,32 @@
+import os
+
 from flask import Flask, Response, jsonify, render_template, request
 
 from gender_analyzer.infrastructure.database import db
+from gender_analyzer.infrastructure.observability import metrics as dashboard_metrics
+from gender_analyzer.infrastructure.observability.logging import configure_logging
+from gender_analyzer.infrastructure.observability.probes import register_probes
 
 app = Flask(__name__)
+
+
+def _db_ok() -> bool:
+    try:
+        db.conn.execute("SELECT 1").fetchone()
+    except Exception:
+        return False
+    return True
+
+
+register_probes(app, _db_ok)
+
+
+@app.after_request
+def _count(response: Response) -> Response:
+    dashboard_metrics.REQUESTS.labels(
+        route=request.endpoint or "unknown", status=str(response.status_code)
+    ).inc()
+    return response
 
 
 @app.route("/")
@@ -35,4 +59,5 @@ def get_members(chat_id: str) -> Response:
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)  # noqa: S201 - local dashboard; debug mode kept, see PR body
+    configure_logging()
+    app.run(host="127.0.0.1", port=int(os.environ.get("GENDER_DASHBOARD_PORT", "5000")), debug=True)  # noqa: S201 - local dashboard; debug mode kept, see PR body
