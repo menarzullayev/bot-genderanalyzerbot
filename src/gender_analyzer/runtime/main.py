@@ -3,9 +3,12 @@ import sys
 
 from gender_analyzer.infrastructure.observability.cli import run_cli
 from gender_analyzer.infrastructure.observability.logging import configure_logging
-from gender_analyzer.modules.analysis.application.analyzer import analyzer
+from gender_analyzer.modules.analysis.application.analyzer import GEMINI_API_KEY, Analyzer
+from gender_analyzer.modules.analysis.infrastructure.gemini_client import GeminiClient
 from gender_analyzer.modules.reporting.application.reporter import reporter
 from gender_analyzer.modules.scraping.application.scraper import scraper
+
+analyzer = Analyzer(GeminiClient(GEMINI_API_KEY or ""))
 
 
 async def main() -> None:

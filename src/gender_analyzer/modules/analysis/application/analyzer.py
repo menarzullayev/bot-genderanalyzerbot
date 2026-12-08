@@ -1,10 +1,9 @@
 import asyncio
 import json
 import os
-from typing import Any
+from typing import Any, Protocol
 
 from dotenv import load_dotenv
-from google import genai
 
 from gender_analyzer.infrastructure.database import db
 
@@ -14,9 +13,13 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", 50))
 
 
+class JsonGenerator(Protocol):
+    async def generate_json(self, model: str, prompt: str) -> str: ...
+
+
 class Analyzer:
-    def __init__(self) -> None:
-        self.client = genai.Client(api_key=GEMINI_API_KEY)
+    def __init__(self, client: JsonGenerator) -> None:
+        self.client = client
         self.model_name = "gemini-3.1-flash-lite-preview"
 
     async def analyze_chat_members(self, chat_id: int) -> None:
@@ -53,13 +56,8 @@ class Analyzer:
 
         for attempt in range(retries):
             try:
-                response = self.client.models.generate_content(
-                    model=self.model_name,
-                    contents=prompt,
-                    config={"response_mime_type": "application/json"},
-                )
-
-                results = json.loads(response.text)  # type: ignore[arg-type]  # SDK: text may be None
+                text = await self.client.generate_json(self.model_name, prompt)
+                results = json.loads(text)
                 for user_id, gender in results.items():
                     db.update_gender(int(user_id), chat_id, gender)
                 return  # Muvaffaqiyatli yakunlandi
@@ -74,6 +72,3 @@ class Analyzer:
                 else:
                     print(f"AI tahlilida xatolik: {e}")
                     break
-
-
-analyzer = Analyzer()
