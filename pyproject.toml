@@ -74,3 +74,33 @@ pythonpath = [".", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
+# Layer rules, checked by `lint-imports` (CI input `import-linter`).
+[tool.importlinter]
+root_package = "gender_analyzer"
+
+[[tool.importlinter.contracts]]
+name = "application does not import infrastructure or presentation"
+type = "forbidden"
+# shortcut: these imports predate the contract; the list may only shrink. Replace each
+# with a Protocol in the inner layer, wired in the entry point, when the module is next changed.
+ignore_imports = [
+    "gender_analyzer.modules.analysis.application.analyzer -> gender_analyzer.infrastructure.database",
+    "gender_analyzer.modules.reporting.application.reporter -> gender_analyzer.infrastructure.database",
+    "gender_analyzer.modules.scraping.application.scraper -> gender_analyzer.infrastructure.database",
+]
+source_modules = [
+    "gender_analyzer.modules.*.application",
+]
+forbidden_modules = [
+    "gender_analyzer.infrastructure",
+    "gender_analyzer.presentation",
+    "gender_analyzer.runtime",
+]
+
+[tool.deptry]
+known_first_party = ["gender_analyzer"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = [
+    "kuricrypt",  # Kurigram loads it as its crypto backend
+]
