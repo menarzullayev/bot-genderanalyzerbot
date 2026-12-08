@@ -1,11 +1,12 @@
 import asyncio
 import json
 import os
+from typing import Any
 
 from dotenv import load_dotenv
 from google import genai
 
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 load_dotenv()
 
@@ -14,11 +15,11 @@ BATCH_SIZE = int(os.getenv("BATCH_SIZE", 50))
 
 
 class Analyzer:
-    def __init__(self):
+    def __init__(self) -> None:
         self.client = genai.Client(api_key=GEMINI_API_KEY)
         self.model_name = "gemini-3.1-flash-lite-preview"
 
-    async def analyze_chat_members(self, chat_id):
+    async def analyze_chat_members(self, chat_id: int) -> None:
         """Hali tahlil qilinmagan a'zolarni paketlab AI ga yuborish"""
         members = db.get_unanalyzed_members(chat_id)
         if not members:
@@ -35,7 +36,7 @@ class Analyzer:
             # RPM limitidan oshib ketmaslik uchun 4 soniya kutamiz
             await asyncio.sleep(4)
 
-    async def _process_batch(self, chat_id, batch, retries=5):
+    async def _process_batch(self, chat_id: int, batch: list[Any], retries: int = 5) -> None:
         """Bitta paketni tahlil qilish (retry logikasi bilan)"""
         prompt_data = []
         for m in batch:
@@ -58,7 +59,7 @@ class Analyzer:
                     config={"response_mime_type": "application/json"},
                 )
 
-                results = json.loads(response.text)
+                results = json.loads(response.text)  # type: ignore[arg-type]  # SDK: text may be None
                 for user_id, gender in results.items():
                     db.update_gender(int(user_id), chat_id, gender)
                 return  # Muvaffaqiyatli yakunlandi

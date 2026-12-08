@@ -1,11 +1,11 @@
 import asyncio
 
-from modules.analyzer import analyzer
-from modules.reporter import reporter
-from modules.scraper import scraper
+from gender_analyzer.modules.analysis.application.analyzer import analyzer
+from gender_analyzer.modules.reporting.application.reporter import reporter
+from gender_analyzer.modules.scraping.application.scraper import scraper
 
 
-async def main():
+async def main() -> None:
     print("=== Telegram Gender Analyzer Bot ===")
 
     chat_input = input("Analiz qilinadigan kanal yoki guruh username/linkini kiriting: ")  # noqa: ASYNC250 - interactive start-up prompt, before the event loop does work
@@ -29,7 +29,7 @@ async def main():
 
         # 3. Hisobot tayyorlash
         print("\n[3/3] Hisobot va grafiklar tayyorlanmoqda...")
-        text_report, img_path = reporter.generate_report(chat_id, chat_title)
+        text_report, img_path = reporter.generate_report(chat_id, chat_title)  # type: ignore[arg-type]  # title may be None
 
         print("\n" + "=" * 30)
         print(text_report)

@@ -48,16 +48,15 @@ select = [
 # The bot and its scripts print operational output to the terminal; a logging migration is not PR1.
 "**/*.py" = ["T201"]
 # The Gemini prompt and the progress log are long strings; wrapping would change them.
-"modules/analyzer.py" = ["E501"]
+"src/gender_analyzer/modules/analysis/application/analyzer.py" = ["E501"]
 "tests/**" = ["S101", "S105", "S106", "ASYNC109"]
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["."]
-exclude = ["^tests/"]
-mypy_path = "."
+files = ["src/gender_analyzer"]
 explicit_package_bases = true
+mypy_path = "src"
 
 [[tool.mypy.overrides]]
 # kuricrypt ships no type information.
@@ -71,13 +70,3 @@ pythonpath = [".", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
-# Temporary (0007.6): the modules predate typing. Remove these relaxations module by module, with the L3 move.
-[[tool.mypy.overrides]]
-module = ["main", "start_dashboard", "dashboard.*", "modules.*"]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
-disallow_any_generics = false
-warn_return_any = false
-# Optional values from Telegram objects (Chat | None) are used without narrowing (PR2).
-disable_error_code = ["union-attr", "arg-type"]

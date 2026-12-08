@@ -7,14 +7,13 @@ import os
 
 import httpx2
 import pytest
+from gender_analyzer.infrastructure.database import db
+
+# pyrogram resolves an event loop on first import: import it before any asyncio.run() in tests.
+from gender_analyzer.modules.scraping.application.scraper import scraper
 from google import genai
 from google.genai import types
 from pyrogram import Client
-
-from modules.database import db
-
-# pyrogram resolves an event loop on first import: import it before any asyncio.run() in tests.
-from modules.scraper import scraper
 
 CHAT = -100123
 
@@ -50,7 +49,7 @@ def _gemini_client(handler) -> genai.Client:
 
 
 def test_analyzer_parses_gemini_response_with_real_sdk(monkeypatch):
-    from modules.analyzer import analyzer
+    from gender_analyzer.modules.analysis.application.analyzer import analyzer
 
     _seed()
     seen = {}
@@ -89,7 +88,7 @@ def test_analyzer_parses_gemini_response_with_real_sdk(monkeypatch):
 
 def test_reporter_writes_png(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    from modules.reporter import Reporter
+    from gender_analyzer.modules.reporting.application.reporter import Reporter
 
     _seed()
     db.update_gender(1, CHAT, "Male")
@@ -101,7 +100,7 @@ def test_reporter_writes_png(tmp_path, monkeypatch):
 
 
 def test_dashboard_api_routes():
-    from dashboard.app import app
+    from gender_analyzer.presentation.dashboard.app import app
 
     _seed()
     db.update_gender(1, CHAT, "Male")

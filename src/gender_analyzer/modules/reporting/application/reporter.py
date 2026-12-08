@@ -2,16 +2,16 @@ import os
 
 import matplotlib.pyplot as plt
 
-from modules.database import db
+from gender_analyzer.infrastructure.database import db
 
 
 class Reporter:
-    def __init__(self):
+    def __init__(self) -> None:
         self.output_dir = "outputs"
         if not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir)
 
-    def generate_report(self, chat_id, chat_title):
+    def generate_report(self, chat_id: int, chat_title: str) -> tuple[str, str | None]:
         """Statistika va diagramma yaratish"""
         stats = db.get_stats(chat_id)
 
