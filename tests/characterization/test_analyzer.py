@@ -51,8 +51,7 @@ def _analyzer_with(fake):
 
 @pytest.fixture(autouse=True)
 def _clean_members():
-    db.cursor.execute("DELETE FROM members")
-    db.conn.commit()
+    db.delete_all_members()
 
 
 @pytest.fixture
@@ -77,8 +76,7 @@ def _run(fake, batch, retries=5):
 
 
 def _gender(uid):
-    db.cursor.execute("SELECT gender FROM members WHERE user_id = ? AND chat_id = ?", (uid, CHAT))
-    return db.cursor.fetchone()[0]
+    return db.get_gender(uid, CHAT)
 
 
 def test_success_stores_each_answer_and_sends_the_expected_prompt():

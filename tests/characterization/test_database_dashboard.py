@@ -15,6 +15,7 @@ CHAT = -100123
 def db(tmp_path, monkeypatch):
     monkeypatch.setattr(database_module, "DB_PATH", str(tmp_path / "members.db"))
     store = Database()
+    store.delete_all_members()  # DATABASE_URL (db-matrix) may point at a shared, non-empty database
     yield store
     store.close()
 
