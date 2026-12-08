@@ -2,7 +2,6 @@
 enables it."""
 
 import pytest
-
 from gender_analyzer.presentation.dashboard.app import debug_from_env
 
 OFF_VALUES = [
