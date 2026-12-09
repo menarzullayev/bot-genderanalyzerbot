@@ -7,7 +7,6 @@ without a ping key; the key only decides whether pings are sent.
 import time
 
 import pytest
-
 from gender_analyzer.infrastructure.observability import minute
 
 

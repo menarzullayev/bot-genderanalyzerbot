@@ -5,6 +5,7 @@ from flask import Flask, Response, jsonify, render_template, request
 
 from gender_analyzer.infrastructure.database import db
 from gender_analyzer.infrastructure.observability import metrics as dashboard_metrics
+from gender_analyzer.infrastructure.observability import minute
 from gender_analyzer.infrastructure.observability.context_wsgi import WSGIRequestLogContext
 from gender_analyzer.infrastructure.observability.logging import configure_logging
 from gender_analyzer.infrastructure.observability.probes import register_probes
@@ -70,6 +71,10 @@ def get_members(chat_id: str) -> Response:
 
 def run_dashboard(env: Mapping[str, str]) -> None:
     """Serve on 127.0.0.1; the port and the debugger come from the environment."""
+    debug = debug_from_env(env)
+    # With the debugger the reloader runs this twice; only the child process starts the loop.
+    if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        minute.start(_db_ok)
     app.run(
         host="127.0.0.1",
         port=int(env.get("GENDER_DASHBOARD_PORT", "5000")),
