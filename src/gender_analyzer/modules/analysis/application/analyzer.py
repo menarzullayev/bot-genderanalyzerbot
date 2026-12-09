@@ -64,6 +64,7 @@ class Analyzer:
 
             except Exception as e:
                 if "503" in str(e) and attempt < retries - 1:
+                    # Fixed 10/20/30 s for Gemini quota 503s, not jittered: characterized, decision 0008.97.
                     wait_time = (attempt + 1) * 10  # 10s, 20s, 30s...
                     print(
                         f"Gemini band (503). {wait_time} soniyadan keyin qayta urunib ko'riladi... ({attempt + 1}/{retries})"
