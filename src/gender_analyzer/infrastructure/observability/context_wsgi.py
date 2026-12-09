@@ -2,8 +2,8 @@
 
     app.wsgi_app = WSGIRequestLogContext(app.wsgi_app)
 
-request_id comes from the `X-Request-ID` header when it is a short safe token,
-otherwise a new uuid4;
+request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new
+uuid4;
 it is echoed back in the response header. The path is logged without its query string.
 """
 
@@ -47,8 +47,10 @@ class WSGIRequestLogContext:
         structlog.contextvars.bind_contextvars(
             request_id=rid, method=environ.get("REQUEST_METHOD"), path=environ.get("PATH_INFO")
         )
-        try:
-            # Materialise the body inside the context so the lines it logs keep request_id.
-            return list(self.app(environ, start_with_id))
-        finally:
-            structlog.contextvars.clear_contextvars()
+        # Materialise the body inside the context so lines logged while it is produced keep
+        # request_id.
+        body = list(self.app(environ, start_with_id))
+        # On an error the context stays: the framework logs the exception after this frame, and the
+        # next update or request starts clean.
+        structlog.contextvars.clear_contextvars()
+        return body
