@@ -1,4 +1,3 @@
-import asyncio
 import os
 
 from dotenv import load_dotenv
@@ -6,6 +5,7 @@ from pyrogram import Client
 from pyrogram.errors import FloodWait
 
 from gender_analyzer.infrastructure.database import db
+from gender_analyzer.resilience.retry import external_retry
 
 load_dotenv()
 
@@ -25,7 +25,16 @@ class Scraper:
         )
 
     async def collect_members(self, chat_identifier: str) -> tuple[int | None, str | None]:
-        """Kanal yoki guruh a'zolarini yig'ish"""
+        """Kanal yoki guruh a'zolarini yig'ish; FloodWait external_retry bilan kutiladi."""
+        try:
+            return await self._collect(chat_identifier)
+        except FloodWait as e:
+            print(f"FloodWait: {e.value} soniya — yig'ish to'xtatildi")
+            return None, None
+
+    @external_retry()
+    async def _collect(self, chat_identifier: str) -> tuple[int | None, str | None]:
+        """Bitta urinish. FloodWait ko'tariladi, external_retry uni kutib qayta uradi (0008.81)."""
         try:
             # chat_identifier'ni tozalash (agar t.me link bo'lsa)
             clean_id = chat_identifier.replace("https://t.me/", "").replace("t.me/", "")
@@ -55,10 +64,8 @@ class Scraper:
 
             return chat_id, chat.title  # type: ignore[union-attr]
 
-        except FloodWait as e:
-            print(f"FloodWait: {e.value} soniya kutilmoqda...")
-            await asyncio.sleep(e.value)  # type: ignore[arg-type]  # FloodWait.value is typed Optional
-            return await self.collect_members(chat_identifier)
+        except FloodWait:
+            raise
         except Exception as e:
             print(f"Skraperda xatolik: {e}")
             return None, None

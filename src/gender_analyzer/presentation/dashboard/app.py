@@ -5,10 +5,14 @@ from flask import Flask, Response, jsonify, render_template, request
 
 from gender_analyzer.infrastructure.database import db
 from gender_analyzer.infrastructure.observability import metrics as dashboard_metrics
+from gender_analyzer.infrastructure.observability.context_wsgi import WSGIRequestLogContext
 from gender_analyzer.infrastructure.observability.logging import configure_logging
 from gender_analyzer.infrastructure.observability.probes import register_probes
 
 app = Flask(__name__)
+# Flask types wsgi_app as a method, so mypy refuses a plain assignment.
+WSGI_ATTR = "wsgi_app"
+setattr(app, WSGI_ATTR, WSGIRequestLogContext(getattr(app, WSGI_ATTR)))
 
 
 def debug_from_env(env: Mapping[str, str]) -> bool:

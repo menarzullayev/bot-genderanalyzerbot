@@ -6,6 +6,7 @@ from typing import Any, Protocol
 from dotenv import load_dotenv
 
 from gender_analyzer.infrastructure.database import db
+from gender_analyzer.resilience.retry import external_retry
 
 load_dotenv()
 
@@ -15,6 +16,13 @@ BATCH_SIZE = int(os.getenv("BATCH_SIZE", 50))
 
 class JsonGenerator(Protocol):
     async def generate_json(self, model: str, prompt: str) -> str: ...
+
+
+@external_retry()
+async def _generate(client: JsonGenerator, model: str, prompt: str) -> str:
+    """One Gemini call. GeminiError.status 503/429 and network errors are retried (0008.81)."""
+    text: str = await client.generate_json(model, prompt)
+    return text
 
 
 class Analyzer:
@@ -39,8 +47,8 @@ class Analyzer:
             # RPM limitidan oshib ketmaslik uchun 4 soniya kutamiz
             await asyncio.sleep(4)
 
-    async def _process_batch(self, chat_id: int, batch: list[Any], retries: int = 5) -> None:
-        """Bitta paketni tahlil qilish (retry logikasi bilan)"""
+    async def _process_batch(self, chat_id: int, batch: list[Any]) -> None:
+        """Bitta paketni tahlil qilish (503/429 va tarmoq xatolarida external_retry qayta uradi)"""
         prompt_data = []
         for m in batch:
             prompt_data.append(
@@ -54,21 +62,10 @@ class Analyzer:
         Return ONLY a JSON object where the key is the 'uid' and the value is the gender.
         """
 
-        for attempt in range(retries):
-            try:
-                text = await self.client.generate_json(self.model_name, prompt)
-                results = json.loads(text)
-                for user_id, gender in results.items():
-                    db.update_gender(int(user_id), chat_id, gender)
-                return  # Muvaffaqiyatli yakunlandi
-
-            except Exception as e:
-                if "503" in str(e) and attempt < retries - 1:
-                    wait_time = (attempt + 1) * 10  # 10s, 20s, 30s...
-                    print(
-                        f"Gemini band (503). {wait_time} soniyadan keyin qayta urunib ko'riladi... ({attempt + 1}/{retries})"
-                    )
-                    await asyncio.sleep(wait_time)
-                else:
-                    print(f"AI tahlilida xatolik: {e}")
-                    break
+        try:
+            text = await _generate(self.client, self.model_name, prompt)
+            results = json.loads(text)
+            for user_id, gender in results.items():
+                db.update_gender(int(user_id), chat_id, gender)
+        except Exception as e:
+            print(f"AI tahlilida xatolik: {e}")
